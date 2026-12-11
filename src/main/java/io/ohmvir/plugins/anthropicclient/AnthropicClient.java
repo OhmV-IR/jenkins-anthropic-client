@@ -246,13 +246,14 @@ public class AnthropicClient extends ModelClient<AnthropicModelSettings, Anthrop
             paramsBuilder.thinking(ThinkingConfigParam.ofEnabled(budgetTokens));
         } else {
             if (temperature != null) {
-                paramsBuilder.temperature(Math.max(0.0, Math.min(1.0, temperature)));
+                paramsBuilder.putAdditionalBodyProperty(
+                        "temperature", JsonValue.from(Math.max(0.0, Math.min(1.0, temperature))));
             }
             if (topP != null) {
-                paramsBuilder.topP(Math.max(0.0, Math.min(1.0, topP)));
+                paramsBuilder.putAdditionalBodyProperty("top_p", JsonValue.from(Math.max(0.0, Math.min(1.0, topP))));
             }
             if (topK != null) {
-                paramsBuilder.topK(Math.max(1L, topK.longValue()));
+                paramsBuilder.putAdditionalBodyProperty("top_k", JsonValue.from(Math.max(1L, topK.longValue())));
             }
         }
 
@@ -261,15 +262,9 @@ public class AnthropicClient extends ModelClient<AnthropicModelSettings, Anthrop
         messages.addAll(state.assistantMessages);
 
         if (!currentUserBlocks.isEmpty()) {
-            messages.add(MessageParam.builder()
-                    .role(MessageParam.Role.USER)
-                    .content(MessageParam.Content.ofBlockParams(currentUserBlocks))
-                    .build());
+            messages.add(MessageParam.ofUserOfContentBlockParams(currentUserBlocks));
         } else if (messages.isEmpty()) {
-            messages.add(MessageParam.builder()
-                    .role(MessageParam.Role.USER)
-                    .content(MessageParam.Content.ofBlockParams(List.of(ContentBlockParam.ofText(""))))
-                    .build());
+            messages.add(MessageParam.ofUserOfContentBlockParams(List.of(ContentBlockParam.ofText(""))));
         }
 
         paramsBuilder.messages(messages);
@@ -343,10 +338,7 @@ public class AnthropicClient extends ModelClient<AnthropicModelSettings, Anthrop
             }
 
             if (!assistantBlocksToSave.isEmpty()) {
-                state.assistantMessages.add(MessageParam.builder()
-                        .role(MessageParam.Role.ASSISTANT)
-                        .content(MessageParam.Content.ofBlockParams(assistantBlocksToSave))
-                        .build());
+                state.assistantMessages.add(MessageParam.ofAssistantOfContentBlockParams(assistantBlocksToSave));
             }
 
             // Finish reason
@@ -527,10 +519,7 @@ public class AnthropicClient extends ModelClient<AnthropicModelSettings, Anthrop
             } else if (currentRole.equals(role)) {
                 currentBlocks.add(block);
             } else {
-                messages.add(MessageParam.builder()
-                        .role(currentRole)
-                        .content(MessageParam.Content.ofBlockParams(currentBlocks))
-                        .build());
+                messages.add(messageOf(currentRole, currentBlocks));
 
                 currentRole = role;
                 currentBlocks = new ArrayList<>();
@@ -539,13 +528,16 @@ public class AnthropicClient extends ModelClient<AnthropicModelSettings, Anthrop
         }
 
         if (currentRole != null && !currentBlocks.isEmpty()) {
-            messages.add(MessageParam.builder()
-                    .role(currentRole)
-                    .content(MessageParam.Content.ofBlockParams(currentBlocks))
-                    .build());
+            messages.add(messageOf(currentRole, currentBlocks));
         }
 
         return messages;
+    }
+
+    private static MessageParam messageOf(MessageParam.Role role, List<ContentBlockParam> blocks) {
+        return MessageParam.Role.ASSISTANT.equals(role)
+                ? MessageParam.ofAssistantOfContentBlockParams(blocks)
+                : MessageParam.ofUserOfContentBlockParams(blocks);
     }
 
     @Extension
